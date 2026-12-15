@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vuốt Miu – vuốt lông chó mèo trên ảnh</title>
+<style>
+  :root{
+    --bg:#1b1714; --panel:#26201c; --line:#3a312b; --text:#f3ebe4; --muted:#b5a79b;
+    --accent:#f0a45d; --accent2:#e2678f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:18px;margin:0 auto 0 0;font-weight:700;letter-spacing:.2px}
+  header h1 span{color:var(--accent)}
+  button,.btn{appearance:none;border:1px solid var(--line);background:#302822;color:var(--text);
+    padding:7px 12px;border-radius:9px;font:inherit;cursor:pointer;white-space:nowrap}
+  button:hover,.btn:hover{border-color:var(--accent)}
+  button.primary,.btn.primary{background:var(--accent);color:#2a1a0c;border-color:var(--accent);font-weight:600}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  main{display:flex;height:calc(100% - 55px)}
+  aside{width:300px;flex:none;overflow:auto;padding:14px;border-right:1px solid var(--line);background:var(--panel)}
+  #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    background:repeating-conic-gradient(#201b18 0 25%,#1d1815 0 50%) 0 0/24px 24px}
+  #wrap{position:relative;display:none;box-shadow:0 8px 40px #0008;touch-action:none}
+  #wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #overlay{pointer-events:none}
+  #cursor{position:absolute;pointer-events:none;border:1.5px solid #fff;border-radius:50%;
+    box-shadow:0 0 0 1px #0009;transform:translate(-50%,-50%);display:none}
+  #drop{border:2px dashed #5a4c41;border-radius:18px;padding:40px 34px;text-align:center;max-width:440px;color:var(--muted)}
+  #drop b{color:var(--text);font-size:17px;display:block;margin-bottom:6px}
+  #drop.hover{border-color:var(--accent);background:#f0a45d14}
+  .big{font-size:46px;margin-bottom:6px}
+  h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:16px 0 8px}
+  h2:first-child{margin-top:0}
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .modes button{padding:8px 4px;font-size:13px}
+  .modes .wide{grid-column:1 / -1}
+  .modes button.on{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600}
+  .row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .row button{flex:1;font-size:13px;padding:6px 8px}
+  label.s{display:block;margin:9px 0 2px}
+  label.s .v{float:right;color:var(--accent);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .hint{background:#ffffff0c;border-radius:10px;padding:9px 11px;color:var(--muted);font-size:13px;margin-top:10px}
+  .hint b{color:var(--text)}
+  #stats{font-size:12px;color:var(--muted);margin-top:12px}
+  #nogl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:30px;text-align:center}
+  #nogl[hidden]{display:none}
+  @media (max-width:760px){
+    main{flex-direction:column-reverse;height:auto}
+    aside{width:auto;border-right:0;border-top:1px solid var(--line)}
+    #stage{height:62vh;flex:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐾 Vuốt <span>Miu</span></h1>
+  <label class="btn primary">📷 Tải ảnh lên<input id="file" type="file" accept="image/*" hidden></label>
+  <button id="dl" disabled>⬇️ Lưu ảnh PNG</button>
+</header>
+<main>
+  <aside>
+    <h2>1 · Công cụ</h2>
+    <div class="modes">
+      <button data-mode="paint" class="on" title="Tô vùng sẽ mọc lông (phím B)">🖌️ Tô vùng</button>
+      <button data-mode="erase" title="Xóa bớt vùng (phím E)">🧽 Xóa</button>
+      <button data-mode="protect" title="Bấm vào mắt, mũi để lông không mọc ở đó (phím N)">🛡️ Né mắt mũi</button>
+      <button data-mode="pet" title="Vuốt lông bằng chuột/ngón tay (phím P)">✋ Vuốt</button>
+      <button data-mode="depth" class="wide" title="Kéo từ chỗ gần máy ảnh đến chỗ xa (phím D)">📐 Chiều sâu: gần to, xa nhỏ</button>
+    </div>
+    <label class="s">Cỡ cọ / bàn tay <span class="v" data-out="brush"></span></label>
+    <input type="range" data-key="brush" min="6" max="240" step="1">
+    <div class="row">
+      <button id="undo" title="Ctrl+Z">↶ Hoàn tác</button>
+      <button id="all">Chọn cả ảnh</button>
+      <button id="clear">Bỏ chọn</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="showMask" checked> Hiện vùng đã tô (khi tô/xóa)</label>
+
+    <h2>2 · Lông</h2>
+    <label class="s">Độ dài lông <span class="v" data-out="len"></span></label>
+    <input type="range" data-key="len" min="3" max="90" step="1">
+    <label class="s">Mật độ (dày lông) <span class="v" data-out="density"></span></label>
+    <input type="range" data-key="density" min="0.03" max="1" step="0.01">
+    <label class="s">Độ to sợi <span class="v" data-out="thick"></span></label>
+    <input type="range" data-key="thick" min="0.4" max="4" step="0.1">
+    <label class="s">Hướng lông <span class="v" data-out="angle"></span></label>
+    <input type="range" data-key="angle" min="0" max="359" step="1">
+    <label class="s">Độ rối <span class="v" data-out="messy"></span></label>
+    <input type="range" data-key="messy" min="0" max="1" step="0.01">
+    <label class="s">Độ xoăn <span class="v" data-out="curl"></span></label>
+    <input type="range" data-key="curl" min="0" max="1" step="0.01">
+    <label class="s">Độ bóng <span class="v" data-out="sheen"></span></label>
+    <input type="range" data-key="sheen" min="0" max="1" step="0.01">
+
+    <h2>3 · Chuyển động</h2>
+    <label class="s">Gió / thở nhẹ <span class="v" data-out="wind"></span></label>
+    <input type="range" data-key="wind" min="0" max="1" step="0.01">
+    <label class="s">Phối cảnh gần/xa <span class="v" data-out="depth"></span></label>
+    <input type="range" data-key="depth" min="0" max="1" step="0.01">
+    <label class="s">Độ đàn hồi (bật lại) <span class="v" data-out="stiff"></span></label>
+    <input type="range" data-key="stiff" min="1" max="10" step="0.1">
+
+    <div class="hint" id="hint"></div>
+    <div id="stats"></div>
+  </aside>
+  <section id="stage">
+    <div id="drop">
+      <div class="big">🐱🐶</div>
+      <b>Kéo thả ảnh vào đây</b>
+      hoặc bấm <b style="display:inline;font-size:inherit">📷 Tải ảnh lên</b> (có thể dán ảnh bằng Ctrl+V).<br><br>
+      Sau đó tô lên phần thân con vật, lông sẽ mọc ra. Chọn ✋ <b style="display:inline;font-size:inherit">Vuốt</b> để vuốt lông.
+    </div>
+    <div id="wrap">
+      <canvas id="gl"></canvas>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div id="cursor"></div>
+  </section>
+</main>
+<div id="nogl" hidden>Trình duyệt này không hỗ trợ WebGL2 nên không chạy được. Hãy dùng Chrome, Edge, Firefox hoặc Safari bản mới.</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const glCv = $('#gl'), ovCv = $('#overlay'), wrap = $('#wrap'), stage = $('#stage');
+const cursorEl = $('#cursor'), drop = $('#drop');
+const gl = glCv.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: false });
+if (!gl) { $('#nogl').hidden = false; return; }
+
+// ---------- settings ----------
+const S = { depth: 0.6, brush: 50, len: 24, density: 0.3, thick: 1.2, angle: 90, messy: 0.35, curl: 0.15,
+            sheen: 0.5, wind: 0.25, stiff: 4 };
+const REGEN_KEYS = new Set(['density', 'angle', 'messy']);
+const FMT = {
+  brush: v => v + ' px', len: v => v + ' px', density: v => Math.round(v * 100) + '%',
+  thick: v => (+v).toFixed(1) + ' px', angle: v => v + '°', messy: pct, curl: pct, sheen: pct,
+  wind: pct, depth: pct, stiff: v => (+v).toFixed(1)
+};
+function pct(v) { return Math.round(v * 100) + '%'; }
+const MAX_STRANDS = 240000, SEGS = 8, MAX_DIM = 1600, FLOATS = 9;
+
+// ---------- shaders ----------
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return { p, u };
+}
+const bg = program(`#version 300 es
+layout(location=0) in vec2 aPos; out vec2 vUV;
+void main(){ vUV = vec2(aPos.x*0.5+0.5, 0.5-aPos.y*0.5); gl_Position = vec4(aPos,0.0,1.0); }`,
+`#version 300 es
+precision mediump float; in vec2 vUV; uniform sampler2D uTex; out vec4 o;
+void main(){ o = texture(uTex, vUV); }`);
+
+const fur = program(`#version 300 es
+precision highp float;
+layout(location=0) in vec2 aCorner;   // x = t (0 root .. 1 tip), y = side (-1/1)
+layout(location=1) in vec2 aRoot;     // image px
+layout(location=2) in vec4 aP;        // angle, length factor, seed, curl
+layout(location=3) in vec3 aColor;
+uniform vec2 uImg; uniform vec2 uFieldUV;
+uniform float uLen, uWidth, uTime, uWind, uCurl, uSheen;
+uniform vec2 uNear, uFar; uniform float uDepth;   // perspective: near end bigger, far end smaller
+uniform sampler2D uField;
+out vec3 vColor; out float vT; out float vSide;
+void main(){
+  float t = aCorner.x;
+  vec2 nf = uFar - uNear;
+  float dt = clamp(dot(aRoot - uNear, nf) / max(dot(nf, nf), 1.0), 0.0, 1.0);
+  float ds = mix(1.0 + 0.9 * uDepth, 1.0 - 0.6 * uDepth, dt);
+  float L = uLen * aP.y * ds;
+  float s = aP.z * 6.2831853;
+  vec2 d = vec2(cos(aP.x), sin(aP.x));
+  vec2 off = texture(uField, aRoot * uFieldUV).xy;
+  float ph = uTime*1.25 + aRoot.x*0.011 + aRoot.y*0.006;
+  vec2 w = uWind * 0.22 * vec2(sin(ph + s*0.15) + 0.35*sin(uTime*3.1 + s),
+                               0.6*cos(ph*0.83 + 1.7 + s*0.1) + 0.3*cos(uTime*2.3 + s));
+  vec2 b = off + w;
+  // standing fur is foreshortened when seen from above; stroked fur lies flat and looks longer
+  float press = min(length(off), 1.2);
+  L *= 0.82 + 0.4 * press;
+  vec2 C = aRoot + d * L * 0.42 + b * L * 0.18;
+  vec2 tipDir = normalize(d + b * 1.9 + vec2(1e-4));
+  vec2 T = C + tipDir * L * 0.58;
+  float it = 1.0 - t;
+  vec2 p = it*it*aRoot + 2.0*it*t*C + t*t*T;
+  vec2 tg = normalize(2.0*it*(C-aRoot) + 2.0*t*(T-C) + vec2(1e-5));
+  vec2 n = vec2(-tg.y, tg.x);
+  p += n * sin(t * 3.14159 * (1.0 + aP.z * 1.5)) * aP.w * uCurl * L * 0.3;
+  p += n * aCorner.y * uWidth * mix(1.0, ds, 0.85) * mix(1.0, 0.12, t) * 0.5;
+  vec2 clip = p / uImg * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+  // shading: dark roots, lighter tips, directional sheen (changes when you stroke the fur)
+  vec2 lightDir = normalize(vec2(-0.55, -0.85));
+  float sh = dot(tipDir, lightDir) - dot(d, lightDir);   // 0 at rest: keeps the photo's own brightness
+  float dev = 1.0 - dot(tipDir, d);           // 0 = natural direction, 2 = brushed against the grain
+  float shade = mix(0.8, 1.07, smoothstep(0.0, 0.9, t))
+              * (1.0 + uSheen * (0.3 * sh + 0.18 * dev + 0.2 * press * t));
+  vColor = aColor * shade;
+  vT = t; vSide = aCorner.y;
+}`,
+`#version 300 es
+precision mediump float;
+in vec3 vColor; in float vT; in float vSide; out vec4 o;
+void main(){
+  float a = (1.0 - 0.9*smoothstep(0.5, 1.0, vT)) * (1.0 - 0.45*vSide*vSide);
+  o = vec4(vColor, a);
+}`);
+
+// ---------- geometry ----------
+const quadVAO = gl.createVertexArray();
+gl.bindVertexArray(quadVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const furVAO = gl.createVertexArray();
+gl.bindVertexArray(furVAO);
+const corners = [];
+for (let i = 0; i <= SEGS; i++) { const t = i / SEGS; corners.push(t, -1, t, 1); }
+const CORNER_COUNT = corners.length / 2;
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const instBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+const STRIDE = FLOATS * 4;
+[[1, 2, 0], [2, 4, 8], [3, 3, 24]].forEach(([loc, size, offs]) => {
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE, offs);
+  gl.vertexAttribDivisor(loc, 1);
+});
+gl.bindVertexArray(null);
+
+function makeTex(filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const imgTex = makeTex(gl.LINEAR), fieldTex = makeTex(gl.LINEAR);
+
+// ---------- state ----------
+let W = 0, H = 0, imgData = null, nStrands = 0, mode = 'paint';
+const srcCv = document.createElement('canvas'), srcCtx = srcCv.getContext('2d', { willReadFrequently: true });
+const maskCv = document.createElement('canvas'), maskCtx = maskCv.getContext('2d', { willReadFrequently: true });
+const protCv = document.createElement('canvas'), protCtx = protCv.getContext('2d');   // areas that never get fur (eyes, nose)
+const effCv = document.createElement('canvas'), effCtx = effCv.getContext('2d', { willReadFrequently: true });
+const tintCv = document.createElement('canvas'), tintCtx = tintCv.getContext('2d');
+const blurCv = document.createElement('canvas'), blurCtx = blurCv.getContext('2d', { willReadFrequently: true });
+const ovCtx = ovCv.getContext('2d');
+let undoStack = [];
+
+// "comb" field: how far the fur in each cell has been pushed (units of fur length) + spring velocity
+let cell = 8, FW = 1, FH = 1, fOff, fVel, fHeld, fBuf, fieldDirty = true;
+function initField() {
+  cell = Math.max(4, Math.ceil(Math.max(W, H) / 180));
+  FW = Math.ceil(W / cell); FH = Math.ceil(H / cell);
+  const n = FW * FH;
+  fOff = new Float32Array(n * 2); fVel = new Float32Array(n * 2); fHeld = new Float32Array(n);
+  fBuf = new Float32Array(n * 4);
+  gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, FW, FH, 0, gl.RGBA, gl.FLOAT, fBuf);
+  fieldDirty = false;
+}
+
+// ---------- image loading ----------
+function loadFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  const im = new Image();
+  im.onload = () => { setImage(im); URL.revokeObjectURL(url); };
+  im.onerror = () => alert('Không đọc được ảnh này.');
+  im.src = url;
+}
+function setImage(im) {
+  const sc = Math.min(1, MAX_DIM / Math.max(im.naturalWidth, im.naturalHeight));
+  W = Math.max(1, Math.round(im.naturalWidth * sc)); H = Math.max(1, Math.round(im.naturalHeight * sc));
+  for (const c of [srcCv, maskCv, protCv, effCv, tintCv, blurCv, ovCv]) { c.width = W; c.height = H; }
+  srcCtx.drawImage(im, 0, 0, W, H);
+  imgData = srcCtx.getImageData(0, 0, W, H).data;
+  gl.bindTexture(gl.TEXTURE_2D, imgTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, srcCv);
+  initField();
+  undoStack = []; nStrands = 0; depthLine = null;
+  drop.style.display = 'none'; wrap.style.display = 'block';
+  $('#dl').disabled = false;
+  layout(); setMode('paint'); drawOverlay(); updateStats();
+}
+window.VuotMiu = { setImage, field: () => ({ fOff, fHeld, FW, FH, cell }) }; // for testing / embedding
+
+// ---------- layout ----------
+let dpr = 1;
+function layout() {
+  if (!W) return;
+  const r = stage.getBoundingClientRect(), pad = 24;
+  const sc = Math.min((r.width - pad) / W, (r.height - pad) / H);
+  const cw = Math.max(1, Math.floor(W * sc)), ch = Math.max(1, Math.floor(H * sc));
+  wrap.style.width = cw + 'px'; wrap.style.height = ch + 'px';
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  glCv.width = Math.round(cw * dpr); glCv.height = Math.round(ch * dpr);
+  updateCursorSize();
+}
+new ResizeObserver(layout).observe(stage);
+
+// ---------- strand generation ----------
+let regenTimer = 0;
+function scheduleRegen(ms = 150) { clearTimeout(regenTimer); regenTimer = setTimeout(generate, ms); }
+function flow(x, y) {
+  return Math.sin(x * 0.011 + Math.sin(y * 0.009) * 1.7) * 0.6 + Math.sin(y * 0.017 + x * 0.004 + 1.3) * 0.4;
+}
+function generate() {
+  if (!W) return;
+  // effective fur area = painted area minus protected areas
+  effCtx.globalCompositeOperation = 'source-over';
+  effCtx.clearRect(0, 0, W, H); effCtx.drawImage(maskCv, 0, 0);
+  effCtx.globalCompositeOperation = 'destination-out'; effCtx.drawImage(protCv, 0, 0);
+  effCtx.globalCompositeOperation = 'source-over';
+  const md = effCtx.getImageData(0, 0, W, H).data;
+  let count = 0;
+  for (let i = 3; i < md.length; i += 4) if (md[i] > 127) count++;
+  const idx = new Int32Array(count);
+  for (let i = 3, k = 0, p = 0; i < md.length; i += 4, p++) if (md[i] > 127) idx[k++] = p;
+  const n = Math.min(MAX_STRANDS, Math.round(count * S.density));
+  // soft edge → shorter fur near the border of the selection
+  blurCtx.clearRect(0, 0, W, H);
+  blurCtx.filter = `blur(${Math.max(2, Math.min(20, S.len * 0.3))}px)`;
+  blurCtx.drawImage(effCv, 0, 0);
+  blurCtx.filter = 'none';
+  const bd = blurCtx.getImageData(0, 0, W, H).data;
+
+  const base = S.angle * Math.PI / 180, dx = Math.cos(base), dy = Math.sin(base);
+  const tmp = new Float32Array(n * FLOATS), keys = new Float32Array(n);
+  const px = (x, y, c) => imgData[(y * W + x) * 4 + c];
+  for (let s = 0; s < n; s++) {
+    const p = idx[(Math.random() * count) | 0];
+    const ix = p % W, iy = (p / W) | 0;
+    const x = ix + Math.random(), y = iy + Math.random();
+    const e = bd[p * 4 + 3] / 255, edge = Math.min(1, Math.max(0.12, (e - 0.35) / 0.5));
+    const ang = base + S.messy * (flow(x, y) * 1.0 + (Math.random() - 0.5) * 1.1);
+    // colour: small average around the root
+    const x0 = Math.max(0, ix - 1), x1 = Math.min(W - 1, ix + 1), y0 = Math.max(0, iy - 1), y1 = Math.min(H - 1, iy + 1);
+    const j = 0.95 + Math.random() * 0.1;
+    const o = s * FLOATS;
+    for (let c = 0; c < 3; c++)
+      tmp[o + 6 + c] = Math.min(1, ((px(ix, iy, c) * 2 + px(x0, iy, c) + px(x1, iy, c) + px(ix, y0, c) + px(ix, y1, c)) / 6) / 255 * j);
+    tmp[o] = x; tmp[o + 1] = y;
+    tmp[o + 2] = ang; tmp[o + 3] = (0.7 + Math.random() * 0.55) * edge;
+    tmp[o + 4] = Math.random(); tmp[o + 5] = Math.random() * 2 - 1;
+    keys[s] = x * dx + y * dy;
+  }
+  // draw downstream strands first so upstream tips overlap them like real shingled fur
+  const order = new Uint32Array(n); for (let i = 0; i < n; i++) order[i] = i;
+  order.sort((a, b) => keys[b] - keys[a]);
+  const data = new Float32Array(n * FLOATS);
+  for (let i = 0; i < n; i++) data.set(tmp.subarray(order[i] * FLOATS, order[i] * FLOATS + FLOATS), i * FLOATS);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  nStrands = n;
+  updateStats();
+}
+
+// ---------- mask painting ----------
+function snap(src) { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(src, 0, 0); return c; }
+function pushUndo() {
+  undoStack.push({ m: snap(maskCv), p: snap(protCv) }); if (undoStack.length > 15) undoStack.shift();
+}
+function undo() {
+  const u = undoStack.pop(); if (!u) return;
+  maskCtx.clearRect(0, 0, W, H); maskCtx.drawImage(u.m, 0, 0);
+  protCtx.clearRect(0, 0, W, H); protCtx.drawImage(u.p, 0, 0);
+  drawOverlay(); scheduleRegen(0);
+}
+// Click on an eye / nose: grow a region of similar colour inside the brush circle, add a safety margin, protect it.
+function protectAt(cx, cy) {
+  const R = Math.max(6, S.brush / 2), x0 = Math.max(0, Math.floor(cx - R)), y0 = Math.max(0, Math.floor(cy - R));
+  const x1 = Math.min(W - 1, Math.ceil(cx + R)), y1 = Math.min(H - 1, Math.ceil(cy + R));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const sx = Math.min(W - 1, Math.max(0, cx | 0)), sy = Math.min(H - 1, Math.max(0, cy | 0));
+  let sr = 0, sg = 0, sb = 0, sn = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const x = Math.min(W - 1, Math.max(0, sx + i)), y = Math.min(H - 1, Math.max(0, sy + j)), o = (y * W + x) * 4;
+    sr += imgData[o]; sg += imgData[o + 1]; sb += imgData[o + 2]; sn++;
+  }
+  sr /= sn; sg /= sn; sb /= sn;
+  const TOL = 48 * 48, out = new ImageData(bw, bh), seen = new Uint8Array(bw * bh);
+  const stack = [(sy - y0) * bw + (sx - x0)]; seen[stack[0]] = 1;
+  while (stack.length) {
+    const k = stack.pop(), lx = k % bw, ly = (k / bw) | 0, gx = lx + x0, gy = ly + y0;
+    const o = (gy * W + gx) * 4, dr = imgData[o] - sr, dg = imgData[o + 1] - sg, db = imgData[o + 2] - sb;
+    if (dr * dr + dg * dg + db * db > TOL) continue;
+    out.data[k * 4] = out.data[k * 4 + 1] = out.data[k * 4 + 2] = out.data[k * 4 + 3] = 255;
+    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = lx + ax, ny = ly + ay;
+      if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+      const nk = ny * bw + nx;
+      if (seen[nk] || Math.hypot(nx + x0 - cx, ny + y0 - cy) > R) continue;
+      seen[nk] = 1; stack.push(nk);
+    }
+  }
+  const tmp = document.createElement('canvas'); tmp.width = bw; tmp.height = bh;
+  tmp.getContext('2d').putImageData(out, 0, 0);
+  const m = Math.max(2, R * 0.15);   // safety margin around the found region
+  protCtx.fillStyle = '#fff';
+  for (let a = 0; a < 8; a++) protCtx.drawImage(tmp, x0 + Math.cos(a * Math.PI / 4) * m, y0 + Math.sin(a * Math.PI / 4) * m);
+  protCtx.drawImage(tmp, x0, y0);
+  protCtx.beginPath(); protCtx.arc(cx, cy, Math.max(3, R * 0.3), 0, 7); protCtx.fill();
+  requestOverlay();
+}
+function paintLine(x0, y0, x1, y1) {
+  if (mode === 'protect') {   // dragging in protect mode paints protection with a thin brush
+    protCtx.strokeStyle = '#fff'; protCtx.lineWidth = Math.max(4, S.brush * 0.5); protCtx.lineCap = protCtx.lineJoin = 'round';
+    protCtx.beginPath(); protCtx.moveTo(x0, y0); protCtx.lineTo(x1 + 0.01, y1); protCtx.stroke();
+    requestOverlay(); return;
+  }
+  maskCtx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+  maskCtx.strokeStyle = maskCtx.fillStyle = '#fff';
+  maskCtx.lineWidth = S.brush; maskCtx.lineCap = maskCtx.lineJoin = 'round';
+  maskCtx.beginPath(); maskCtx.moveTo(x0, y0); maskCtx.lineTo(x1 + 0.01, y1); maskCtx.stroke();
+  maskCtx.globalCompositeOperation = 'source-over';
+  requestOverlay();
+}
+function tintInto(src, color) {
+  tintCtx.globalCompositeOperation = 'source-over';
+  tintCtx.clearRect(0, 0, W, H); tintCtx.drawImage(src, 0, 0);
+  tintCtx.globalCompositeOperation = 'source-in';
+  tintCtx.fillStyle = color; tintCtx.fillRect(0, 0, W, H);
+  tintCtx.globalCompositeOperation = 'source-over';
+  ovCtx.drawImage(tintCv, 0, 0);
+}
+let overlayQueued = false;
+function requestOverlay() { if (!overlayQueued) { overlayQueued = true; requestAnimationFrame(() => { overlayQueued = false; drawOverlay(); }); } }
+function drawOverlay() {
+  const show = mode === 'depth' || (mode !== 'pet' && $('#showMask').checked);
+  ovCv.style.display = show ? 'block' : 'none';
+  if (!show || !W) return;
+  ovCtx.clearRect(0, 0, W, H);
+  if (mode !== 'depth') {
+    tintInto(maskCv, 'rgba(226,103,143,0.38)');
+    tintInto(protCv, 'rgba(70,160,255,0.55)');
+  }
+  drawDepthArrow();
+}
+
+// ---------- depth (perspective) ----------
+let depthLine = null;   // {nx, ny, fx, fy} in image px: near point → far point
+function depthScale(x, y) {   // same formula as the shader
+  if (!depthLine) return 1;
+  const ax = depthLine.fx - depthLine.nx, ay = depthLine.fy - depthLine.ny;
+  const t = Math.min(1, Math.max(0, ((x - depthLine.nx) * ax + (y - depthLine.ny) * ay) / Math.max(ax * ax + ay * ay, 1)));
+  return (1 + 0.9 * S.depth) * (1 - t) + (1 - 0.6 * S.depth) * t;
+}
+function drawDepthArrow() {
+  if (!depthLine) return;
+  const { nx, ny, fx, fy } = depthLine, u = Math.max(W, H) / 400;
+  const ang = Math.atan2(fy - ny, fx - nx);
+  ovCtx.save();
+  ovCtx.lineCap = 'round'; ovCtx.strokeStyle = '#ffd166'; ovCtx.fillStyle = '#ffd166';
+  ovCtx.shadowColor = '#000a'; ovCtx.shadowBlur = 3 * u;
+  ovCtx.lineWidth = 2.5 * u;
+  ovCtx.beginPath(); ovCtx.moveTo(nx, ny); ovCtx.lineTo(fx, fy); ovCtx.stroke();
+  ovCtx.beginPath(); ovCtx.moveTo(fx, fy);
+  ovCtx.lineTo(fx - Math.cos(ang - 0.45) * 12 * u, fy - Math.sin(ang - 0.45) * 12 * u);
+  ovCtx.lineTo(fx - Math.cos(ang + 0.45) * 12 * u, fy - Math.sin(ang + 0.45) * 12 * u); ovCtx.fill();
+  ovCtx.beginPath(); ovCtx.arc(nx, ny, 7 * u, 0, 7); ovCtx.fill();
+  ovCtx.font = `bold ${13 * u}px system-ui, sans-serif`; ovCtx.textAlign = 'center';
+  ovCtx.fillText('GẦN', nx, ny - 12 * u); ovCtx.fillText('XA', fx, fy - 12 * u);
+  ovCtx.restore();
+}
+
+// ---------- petting ----------
+function petSegment(x0, y0, x1, y1) {
+  const R = S.brush * 0.6 * Math.min(depthScale(x0, y0), depthScale(x1, y1)), dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist / (R * 0.3)));
+  const sdx = (x1 - x0) / steps, sdy = (y1 - y0) / steps;
+  for (let k = 1; k <= steps; k++) {
+    const x = x0 + sdx * k, y = y0 + sdy * k;
+    petAt(x, y, sdx, sdy, S.brush * 0.6 * depthScale(x, y));   // a near hand is bigger than a far one
+  }
+}
+function petAt(x, y, dx, dy, R) {
+  const L = Math.max(4, S.len * depthScale(x, y)), gain = 1.15;
+  const i0 = Math.max(0, Math.floor((x - R) / cell)), i1 = Math.min(FW - 1, Math.floor((x + R) / cell));
+  const j0 = Math.max(0, Math.floor((y - R) / cell)), j1 = Math.min(FH - 1, Math.floor((y + R) / cell));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const d = Math.hypot((i + 0.5) * cell - x, (j + 0.5) * cell - y);
+    if (d > R) continue;
+    let f = 1 - d / R; f = f * f * (3 - 2 * f);
+    const k = j * FW + i;
+    let ox = fOff[k * 2] + dx / L * f * gain, oy = fOff[k * 2 + 1] + dy / L * f * gain;
+    const m = Math.hypot(ox, oy), MAXO = 1.7;
+    if (m > MAXO) { ox *= MAXO / m; oy *= MAXO / m; }
+    fOff[k * 2] = ox; fOff[k * 2 + 1] = oy;
+    fVel[k * 2] *= 1 - f; fVel[k * 2 + 1] *= 1 - f;
+    if (f > fHeld[k]) fHeld[k] = f;
+  }
+  fieldDirty = true;
+}
+let holding = false;
+function stepField(dt) {
+  if (!fOff) return;
+  const kSpring = S.stiff * S.stiff * 5, damp = 2 * 0.26 * Math.sqrt(kSpring);
+  const sub = 2, h = dt / sub, n = FW * FH;
+  let active = false;
+  for (let i = 0; i < n; i++) {
+    const held = fHeld[i];
+    let ox = fOff[i * 2], oy = fOff[i * 2 + 1], vx = fVel[i * 2], vy = fVel[i * 2 + 1];
+    if (ox === 0 && oy === 0 && vx === 0 && vy === 0) continue;
+    const kk = kSpring * (1 - held);
+    for (let s = 0; s < sub; s++) {
+      vx += (-kk * ox - damp * vx) * h; vy += (-kk * oy - damp * vy) * h;
+      ox += vx * h; oy += vy * h;
+    }
+    if (Math.abs(ox) + Math.abs(oy) + Math.abs(vx) + Math.abs(vy) < 1e-4) ox = oy = vx = vy = 0;
+    else active = true;
+    fOff[i * 2] = ox; fOff[i * 2 + 1] = oy; fVel[i * 2] = vx; fVel[i * 2 + 1] = vy;
+    fHeld[i] = held * (holding ? 0.985 : 0.75);
+    fBuf[i * 4] = ox; fBuf[i * 4 + 1] = oy;
+  }
+  if (active || fieldDirty) {
+    if (!active) fBuf.fill(0);
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FW, FH, gl.RGBA, gl.FLOAT, fBuf);
+    fieldDirty = active;
+  }
+}
+
+// ---------- pointer ----------
+let down = false, last = null, pid = null;
+function toImg(e) {
+  const r = wrap.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+}
+wrap.addEventListener('pointerdown', e => {
+  if (!W || down) return;
+  down = true; pid = e.pointerId;
+  try { wrap.setPointerCapture(pid); } catch (_) {}
+  last = toImg(e);
+  if (mode === 'pet') holding = true;
+  else if (mode === 'depth') { depthLine = { nx: last.x, ny: last.y, fx: last.x, fy: last.y }; requestOverlay(); }
+  else if (mode === 'protect') { pushUndo(); protectAt(last.x, last.y); }
+  else { pushUndo(); paintLine(last.x, last.y, last.x, last.y); }
+  e.preventDefault();
+});
+wrap.addEventListener('pointermove', e => {
+  moveCursor(e);
+  if (!down || e.pointerId !== pid) return;
+  const p = toImg(e);
+  if (mode === 'pet') petSegment(last.x, last.y, p.x, p.y);
+  else if (mode === 'depth') { depthLine.fx = p.x; depthLine.fy = p.y; requestOverlay(); return; }
+  else paintLine(last.x, last.y, p.x, p.y);
+  last = p;
+});
+function endStroke(e) {
+  if (!down || (e && e.pointerId !== pid)) return;
+  down = false; holding = false;
+  if (mode === 'depth') {
+    if (depthLine && Math.hypot(depthLine.fx - depthLine.nx, depthLine.fy - depthLine.ny) < Math.max(W, H) * 0.03) depthLine = null; // a click clears it
+    drawOverlay();
+  } else if (mode !== 'pet') scheduleRegen(0);
+}
+wrap.addEventListener('pointerup', endStroke);
+wrap.addEventListener('pointercancel', endStroke);
+wrap.addEventListener('pointerleave', () => { if (!down) cursorEl.style.display = 'none'; });
+function moveCursor(e) {
+  const r = stage.getBoundingClientRect();
+  cursorEl.style.display = 'block';
+  cursorEl.style.left = (e.clientX - r.left) + 'px';
+  cursorEl.style.top = (e.clientY - r.top) + 'px';
+  if (W && depthLine && mode === 'pet') { const p = toImg(e); updateCursorSize(depthScale(p.x, p.y)); }
+}
+function updateCursorSize(ds = 1) {
+  const sc = W ? wrap.clientWidth / W : 1;
+  const d = (mode === 'pet' ? S.brush * 1.2 * ds : S.brush) * sc;
+  cursorEl.style.visibility = mode === 'depth' ? 'hidden' : 'visible';
+  cursorEl.style.width = cursorEl.style.height = d + 'px';
+  cursorEl.style.borderStyle = mode === 'erase' ? 'dashed' : 'solid';
+}
+
+// ---------- UI ----------
+const HINTS = {
+  paint: '<b>Tô vùng:</b> tô lên thân con vật (tránh mắt, mũi). Thả chuột ra là lông mọc. Tô nhiều lần để phủ kín.',
+  erase: '<b>Xóa:</b> tô lên chỗ không muốn có lông, ví dụ mắt, mũi, nền.',
+  depth: '<b>Chiều sâu:</b> kéo một mũi tên từ chỗ <b>gần</b> máy ảnh nhất đến chỗ <b>xa</b> nhất. Lông và bàn tay vuốt sẽ to dần về phía gần, nhỏ dần về phía xa. Chỉnh mức bằng thanh <b>Phối cảnh gần/xa</b>. Bấm 1 cái (không kéo) để bỏ.',
+  protect: '<b>Né mắt mũi:</b> chỉnh cỡ cọ cho vòng tròn vừa bao quanh mắt (hoặc mũi), rồi bấm 1 lần vào giữa. App tự tìm vùng cùng màu và chừa ra (màu xanh). Kéo chuột để tô thêm vùng né bằng tay.',
+  pet: '<b>Vuốt:</b> giữ chuột (hoặc ngón tay) rồi kéo để vuốt lông. Thả ra, lông sẽ bật lại. Vuốt ngược chiều để lông dựng lên.'
+};
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  wrap.style.cursor = m === 'pet' ? 'grab' : 'crosshair';
+  $('#hint').innerHTML = HINTS[m];
+  drawOverlay(); updateCursorSize();
+}
+document.querySelectorAll('.modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll('input[data-key]').forEach(inp => {
+  const key = inp.dataset.key, out = document.querySelector(`[data-out="${key}"]`);
+  inp.value = S[key]; out.textContent = FMT[key](S[key]);
+  inp.addEventListener('input', () => {
+    S[key] = parseFloat(inp.value); out.textContent = FMT[key](inp.value);
+    if (REGEN_KEYS.has(key)) scheduleRegen(120);
+    if (key === 'brush') updateCursorSize();
+  });
+});
+$('#showMask').onchange = drawOverlay;
+$('#undo').onclick = undo;
+$('#all').onclick = () => { if (!W) return; pushUndo(); maskCtx.fillStyle = '#fff'; maskCtx.fillRect(0, 0, W, H); drawOverlay(); scheduleRegen(0); };
+$('#clear').onclick = () => { if (!W) return; pushUndo(); maskCtx.clearRect(0, 0, W, H); protCtx.clearRect(0, 0, W, H); drawOverlay(); scheduleRegen(0); };
+$('#file').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); drop.classList.add('hover'); }));
+['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('hover'); }));
+stage.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+window.addEventListener('paste', e => {
+  const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+  if (it) loadFile(it.getAsFile());
+});
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  else if (e.key === 'b' || e.key === 'B') setMode('paint');
+  else if (e.key === 'e' || e.key === 'E') setMode('erase');
+  else if (e.key === 'p' || e.key === 'P') setMode('pet');
+  else if (e.key === 'n' || e.key === 'N') setMode('protect');
+  else if (e.key === 'd' || e.key === 'D') setMode('depth');
+});
+function updateStats() {
+  $('#stats').textContent = W ? `Ảnh ${W}×${H} · ${nStrands.toLocaleString('vi-VN')} sợi lông` +
+    (nStrands === MAX_STRANDS ? ' (tối đa)' : '') : '';
+}
+
+// ---------- render ----------
+let time = 0, prev = performance.now();
+function render(cw, ch) {
+  gl.viewport(0, 0, cw, ch);
+  gl.disable(gl.BLEND);
+  gl.useProgram(bg.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, imgTex);
+  gl.uniform1i(bg.u.uTex, 0);
+  gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (nStrands > 0) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(fur.p);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.uniform1i(fur.u.uField, 1);
+    gl.uniform2f(fur.u.uImg, W, H);
+    gl.uniform2f(fur.u.uFieldUV, 1 / (cell * FW), 1 / (cell * FH));
+    gl.uniform1f(fur.u.uLen, S.len);
+    const pxPerImg = cw / W;
+    gl.uniform1f(fur.u.uWidth, Math.max(S.thick, 0.9 / pxPerImg));
+    gl.uniform1f(fur.u.uTime, time);
+    gl.uniform1f(fur.u.uWind, S.wind);
+    gl.uniform1f(fur.u.uCurl, S.curl);
+    gl.uniform1f(fur.u.uSheen, S.sheen);
+    gl.uniform2f(fur.u.uNear, depthLine ? depthLine.nx : 0, depthLine ? depthLine.ny : 0);
+    gl.uniform2f(fur.u.uFar, depthLine ? depthLine.fx : 0, depthLine ? depthLine.fy : 1);
+    gl.uniform1f(fur.u.uDepth, depthLine ? S.depth : 0);
+    gl.bindVertexArray(furVAO);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CORNER_COUNT, nStrands);
+  }
+  gl.bindVertexArray(null);
+}
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; time += dt;
+  if (W && holding && last) petAt(last.x, last.y, 0, 0, S.brush * 0.6 * depthScale(last.x, last.y)); // a resting hand keeps the fur pressed
+  if (W) { stepField(dt); render(glCv.width, glCv.height); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- export ----------
+$('#dl').onclick = () => {
+  if (!W) return;
+  const ow = glCv.width, oh = glCv.height;
+  glCv.width = W; glCv.height = H;
+  render(W, H);
+  glCv.toBlob(b => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = 'vuot-miu.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, 'image/png');
+  glCv.width = ow; glCv.height = oh;
+};
+setMode('paint');
+})();
+</script>
+</body>
+</html>
